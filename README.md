@@ -1,27 +1,24 @@
 # Bike Watch
 
-Scans Facebook Marketplace, Craigslist, OfferUp and eBay every hour for two stolen Treks within 50 miles of Providence. Claude compares each listing's photos to the reference photos, and likely matches go to your phone through ntfy. The dashboard shows matches, everything it checked, and how each scan went.
+Every hour, GitHub Actions scans Facebook Marketplace, Craigslist, OfferUp and eBay for two stolen Treks within 50 miles of Providence. Claude compares each listing's photos to the reference photos, and likely matches go to your phone through ntfy. Results are published to a GitHub Pages site.
 
-## Deploy on Railway
-1. Railway → New Project → Deploy from GitHub repo → `bike-watch`.
-2. Service → Settings → add a **Volume** mounted at `/data`, which keeps the history across deploys.
-3. Service → **Variables**:
-   | Variable | Value |
-   |---|---|
-   | `ANTHROPIC_API_KEY` | from console.anthropic.com |
-   | `NTFY_TOPIC` | any long random name, e.g. `casey-bike-7f3k9q` (subscribe to the same name in the ntfy phone app) |
-   | `FB_COOKIES` | your Facebook cookies (see below) |
-   | `DASHBOARD_PASSWORD` | any password (the username can be anything) |
-4. Service → Settings → Networking → **Generate Domain**, then open it.
+## Setup (one time)
+1. Repo **Settings → General → Danger Zone → Change visibility → Public** (needed for free unlimited Actions minutes).
+2. **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+3. **Settings → Secrets and variables → Actions → New repository secret**, three times:
+   - `ANTHROPIC_API_KEY`: from console.anthropic.com
+   - `NTFY_TOPIC`: a long random name, e.g. `casey-bike-7f3k9q` (subscribe to the same name in the ntfy phone app)
+   - `FB_COOKIES`: Chrome on facebook.com → Cookie-Editor extension → Export → JSON
+4. **Actions** tab → enable workflows if asked → **scan** → **Run workflow**.
 
-Optional variables: `RADIUS_MILES` (50), `SCAN_EVERY_MINUTES` (60), `THEFT_DATE` (2026-12-01), `CLAUDE_MODEL`, `SOURCES` (comma list).
+The site is at `https://<you>.github.io/bike-watch/`.
 
-## Facebook cookies
-1. In Chrome, while logged in to facebook.com, install the **Cookie-Editor** extension.
-2. On facebook.com, click it → Export → **JSON**.
-3. Paste the result into the `FB_COOKIES` variable in Railway. Don't paste it anywhere else; it works like a password.
-
-When the cookies expire, the app sends a phone alert and the dashboard shows "signed out". To fix it, export them again.
+## Day to day
+- **Scan now:** Actions → scan → Run workflow (or the button on the site).
+- **Not mine:** add the listing's link as a new line in `dismissed.txt` and commit (the button on the site opens that file).
+- **Facebook signed out:** you'll get a phone alert. Export the cookies again and update the `FB_COOKIES` secret.
+- **History** is stored in the `data` branch. Don't delete it.
+- GitHub pauses scheduled workflows in repos with no activity for 60 days. It emails you first; click the link to keep it on.
 
 ## Change the bikes
 Edit `reference/bikes.md` and the photos in `reference/`, then push.
@@ -29,5 +26,6 @@ Edit `reference/bikes.md` and the photos in `reference/`, then push.
 ## Run locally
 ```
 pip install -r requirements.txt && playwright install chromium
-uvicorn app.main:app --reload
+DATA_DIR=state python -m app.run_once      # one scan + site in ./site
+uvicorn app.main:app                        # or the live dashboard with an hourly scheduler
 ```

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bike Watch</title>
-{% if state.running %}<meta http-equiv="refresh" content="20">{% endif %}
+{% if not static and state.running %}<meta http-equiv="refresh" content="20">{% endif %}
 <style>
   :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa1b2; --red:#ff5d5d; --amber:#ffb84d; --green:#4cd38a; }
   * { box-sizing: border-box; }
@@ -36,11 +36,15 @@
 <header>
   <h1>🚲 Bike Watch</h1>
   <span class="muted">
-    {% if state.running %}Scanning… {{ state.current or '' }}{% elif next_run %}Next scan {{ next_run }} UTC{% endif %}
-    · every {{ cfg.every }} min · {{ cfg.radius }} mi of Providence
+    {% if static %}Updated {{ updated }} UTC · scans hourly{% elif state.running %}Scanning… {{ state.current or '' }}{% elif next_run %}Next scan {{ next_run }} UTC · every {{ cfg.every }} min{% endif %}
+    · {{ cfg.radius }} mi of Providence
   </span>
+  {% if static %}
+  <a href="{{ actions_url }}" target="_blank"><button>Scan now</button></a>
+  {% else %}
   <form method="post" action="/run"><button>Scan now</button></form>
   <form method="post" action="/test-notify"><button class="ghost">Test phone alert</button></form>
+  {% endif %}
 </header>
 <main>
   <section class="row muted">
@@ -50,13 +54,13 @@
     Seen: {% for k, v in counts.items() %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}
   </section>
 
-  <section class="refs"><img src="/reference/bike-1.jpg"><img src="/reference/bike-2.jpg"><img src="/reference/rack-both-bikes.jpg"></section>
+  <section class="refs"><img src="{{ base }}reference/bike-1.jpg"><img src="{{ base }}reference/bike-2.jpg"><img src="{{ base }}reference/rack-both-bikes.jpg"></section>
 
   <section>
     <div class="tabs" style="margin-bottom:12px">
-      <a href="/?show=matches" class="{{ 'on' if show=='matches' }}">Matches</a>
-      <a href="/?show=judged" class="{{ 'on' if show=='judged' }}">Everything Claude checked</a>
-      <a href="/?show=all" class="{{ 'on' if show=='all' }}">All listings seen</a>
+      <a href="{{ tab_links.matches }}" class="{{ 'on' if show=='matches' }}">Matches</a>
+      <a href="{{ tab_links.judged }}" class="{{ 'on' if show=='judged' }}">Everything Claude checked</a>
+      <a href="{{ tab_links.all }}" class="{{ 'on' if show=='all' }}">All listings seen</a>
     </div>
     {% if show == 'all' %}
       <table>
@@ -80,8 +84,12 @@
             <div class="muted">{{ r.price or '?' }} · {{ r.location or '?' }}{% if r.distance_miles %} ({{ r.distance_miles }} mi){% endif %} · {{ r.first_seen[:10] }}</div>
             <div style="font-size:13px">{{ r.reason or '' }}</div>
             {% if r.verdict in ['strong','possible'] %}
-            <form method="post" action="/verdict" style="margin-top:auto"><input type="hidden" name="url" value="{{ r.url }}">
-              <button class="ghost" name="verdict" value="dismissed">Not mine</button></form>
+              {% if static %}
+              <div style="margin-top:auto"><a href="{{ dismiss_url }}" target="_blank" title="Paste this listing's link as a new line, then commit"><button class="ghost">Not mine</button></a></div>
+              {% else %}
+              <form method="post" action="/verdict" style="margin-top:auto"><input type="hidden" name="url" value="{{ r.url }}">
+                <button class="ghost" name="verdict" value="dismissed">Not mine</button></form>
+              {% endif %}
             {% endif %}
           </div>
         </div>

@@ -62,7 +62,8 @@ def index(request: Request, show: str = "matches", _=Depends(auth)):
             r["images"] = []
     job = scheduler.get_job("scan") if config.SCHEDULER_ENABLED else None
     return templates.TemplateResponse(request, "index.html", {
-        "rows": rows, "show": show, "runs": db.runs(12), "counts": db.counts(), "state": pipeline.state,
+        "rows": rows, "show": show, "static": False, "base": "/",
+        "tab_links": {t: f"/?show={t}" for t in ("matches", "judged", "all")}, "runs": db.runs(12), "counts": db.counts(), "state": pipeline.state,
         "next_run": job.next_run_time.isoformat(timespec="minutes") if job and job.next_run_time else None,
         "cfg": {"radius": config.RADIUS_MILES, "sources": config.SOURCES, "ai": bool(config.ANTHROPIC_API_KEY),
                 "ntfy": bool(config.NTFY_TOPIC), "fb": bool(config.FB_COOKIES), "every": config.SCAN_EVERY_MINUTES},

@@ -1,0 +1,78 @@
+name: scan
+
+on:
+  schedule:
+    - cron: "17 * * * *"   # hourly (GitHub may start it a bit late)
+  workflow_dispatch:        # "Run workflow" button = scan now
+  push:
+    branches: [main]
+    paths: ["dismissed.txt", "reference/**", "app/**"]
+
+concurrency:
+  group: scan
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Load saved history (data branch)
+        run: |
+          mkdir -p state
+          if git fetch --depth 1 origin data 2>/dev/null; then
+            git show FETCH_HEAD:bikewatch.db > state/bikewatch.db || rm -f state/bikewatch.db
+          fi
+          ls -la state
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: |
+          pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Scan
+        env:
+          DATA_DIR: state
+          SITE_DIR: site
+          SCHEDULER_ENABLED: "false"
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          FB_COOKIES: ${{ secrets.FB_COOKIES }}
+        run: python -m app.run_once
+
+      - name: Save history (data branch)
+        if: always()
+        run: |
+          [ -f state/bikewatch.db ] || exit 0
+          mkdir -p /tmp/data && cp state/bikewatch.db /tmp/data/
+          cd /tmp/data
+          git init -q -b data
+          git -c user.name="bike-watch" -c user.email="bike-watch@users.noreply.github.com" add -A
+          git -c user.name="bike-watch" -c user.email="bike-watch@users.noreply.github.com" commit -qm "state $(date -u +%FT%TZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data:data
+
+      - uses: actions/upload-pages-artifact@v3
+        if: always()
+        with:
+          path: site
+
+      - id: deploy
+        if: always()
+        uses: actions/deploy-pages@v4

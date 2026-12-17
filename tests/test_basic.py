@@ -76,3 +76,15 @@ def test_pipeline(monkeypatch):
 def test_refs_build():
     blocks = judge._refs()
     assert sum(b["type"] == "image" for b in blocks) == 3
+
+def test_static_site(tmp_path, monkeypatch):
+    from app import run_once
+    db.init()
+    monkeypatch.setattr(run_once, "SITE_DIR", tmp_path / "site")
+    run_once.apply_dismissed()
+    assert db.get_listing("https://www.craigslist.org/view/d/cranston-new-trek-hybrid-bicycles-fx/tQjpBzBZ3V1TFnUsHPVRm7")["verdict"] == "dismissed"
+    run_once.build_site()
+    html = (tmp_path / "site" / "index.html").read_text()
+    assert "Bike Watch" in html and 'href="checked.html"' in html and "reference/bike-1.jpg" in html
+    assert (tmp_path / "site" / "reference" / "bike-1.jpg").exists()
+    assert (tmp_path / "site" / "all.html").exists()
