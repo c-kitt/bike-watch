@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bike Watch</title>
+{% if state.running %}<meta http-equiv="refresh" content="20">{% endif %}
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa1b2; --red:#ff5d5d; --amber:#ffb84d; --green:#4cd38a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:20px 24px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  h1 { font-size:20px; margin:0; flex:1; }
+  .muted { color:var(--muted); font-size:13px; }
+  main { padding:20px 24px; max-width:1200px; margin:0 auto; }
+  button { background:#2b6ef2; color:#fff; border:0; border-radius:8px; padding:8px 14px; font-size:14px; cursor:pointer; }
+  button.ghost { background:transparent; border:1px solid var(--line); color:var(--text); }
+  .pill { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px; font-weight:600; }
+  .strong { background:var(--red); color:#fff; } .possible { background:var(--amber); color:#000; }
+  .no, .dismissed { background:#333846; color:var(--muted); } .ok { color:var(--green); } .bad { color:var(--red); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px,1fr)); gap:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; }
+  .card img { width:100%; height:190px; object-fit:cover; background:#222; }
+  .card .body { padding:12px; display:flex; flex-direction:column; gap:6px; flex:1; }
+  .card a { color:var(--text); font-weight:600; text-decoration:none; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .tabs a { color:var(--muted); margin-right:14px; text-decoration:none; } .tabs a.on { color:var(--text); font-weight:600; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td, th { padding:6px 8px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  section { margin-bottom:28px; }
+  h2 { font-size:15px; margin:0 0 10px; }
+  .refs img { height:90px; border-radius:8px; margin-right:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🚲 Bike Watch</h1>
+  <span class="muted">
+    {% if state.running %}Scanning… {{ state.current or '' }}{% elif next_run %}Next scan {{ next_run }} UTC{% endif %}
+    · every {{ cfg.every }} min · {{ cfg.radius }} mi of Providence
+  </span>
+  <form method="post" action="/run"><button>Scan now</button></form>
+  <form method="post" action="/test-notify"><button class="ghost">Test phone alert</button></form>
+</header>
+<main>
+  <section class="row muted">
+    AI photo check: <b class="{{ 'ok' if cfg.ai else 'bad' }}">{{ 'on' if cfg.ai else 'off' }}</b> ·
+    Phone alerts: <b class="{{ 'ok' if cfg.ntfy else 'bad' }}">{{ 'on' if cfg.ntfy else 'off' }}</b> ·
+    Facebook cookies: <b class="{{ 'ok' if cfg.fb else 'bad' }}">{{ 'set' if cfg.fb else 'missing' }}</b> ·
+    Seen: {% for k, v in counts.items() %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}
+  </section>
+
+  <section class="refs"><img src="/reference/bike-1.jpg"><img src="/reference/bike-2.jpg"><img src="/reference/rack-both-bikes.jpg"></section>
+
+  <section>
+    <div class="tabs" style="margin-bottom:12px">
+      <a href="/?show=matches" class="{{ 'on' if show=='matches' }}">Matches</a>
+      <a href="/?show=judged" class="{{ 'on' if show=='judged' }}">Everything Claude checked</a>
+      <a href="/?show=all" class="{{ 'on' if show=='all' }}">All listings seen</a>
+    </div>
+    {% if show == 'all' %}
+      <table>
+        <tr><th>Seen</th><th>Source</th><th>Title</th><th>Price</th><th>Location</th><th>Verdict</th><th>Why</th></tr>
+        {% for r in rows %}
+        <tr><td>{{ r.first_seen[:16] }}</td><td>{{ r.source }}</td><td><a style="color:inherit" href="{{ r.url }}" target="_blank">{{ r.title }}</a></td>
+          <td>{{ r.price or '' }}</td><td>{{ r.location or '' }}{% if r.distance_miles %} ({{ r.distance_miles }} mi){% endif %}</td>
+          <td>{% if r.verdict %}<span class="pill {{ r.verdict }}">{{ r.verdict }}</span>{% endif %}</td><td class="muted">{{ r.reason or '' }}</td></tr>
+        {% endfor %}
+      </table>
+    {% elif rows %}
+      <div class="grid">
+      {% for r in rows %}
+        <div class="card">
+          <a href="{{ r.url }}" target="_blank"><img src="{{ (r.images[0] if r.images else r.thumb) or '' }}" loading="lazy" referrerpolicy="no-referrer" alt=""></a>
+          <div class="body">
+            <div class="row"><span class="pill {{ r.verdict }}">{{ r.verdict }}</span>
+              {% if r.bike in ['1','2'] %}<span class="muted">{{ 'Your FX' if r.bike == '1' else "Women's Trek" }}</span>{% endif %}
+              <span class="muted">{{ r.source }}</span></div>
+            <a href="{{ r.url }}" target="_blank">{{ r.title }}</a>
+            <div class="muted">{{ r.price or '?' }} · {{ r.location or '?' }}{% if r.distance_miles %} ({{ r.distance_miles }} mi){% endif %} · {{ r.first_seen[:10] }}</div>
+            <div style="font-size:13px">{{ r.reason or '' }}</div>
+            {% if r.verdict in ['strong','possible'] %}
+            <form method="post" action="/verdict" style="margin-top:auto"><input type="hidden" name="url" value="{{ r.url }}">
+              <button class="ghost" name="verdict" value="dismissed">Not mine</button></form>
+            {% endif %}
+          </div>
+        </div>
+      {% endfor %}
+      </div>
+    {% else %}
+      <p class="muted">Nothing here yet.</p>
+    {% endif %}
+  </section>
+
+  <section>
+    <h2>Recent scans</h2>
+    <table>
+      <tr><th>Started (UTC)</th><th>Source results</th></tr>
+      {% for run in runs %}
+      <tr><td>{{ run.started[:16] }}{% if not run.finished %} (running){% endif %}</td>
+        <td>{% for src, s in run.stats.items() %}
+          <div><b>{{ src }}</b>: {{ s.found or 0 }} found, {{ s.new or 0 }} new, {{ s.judged or 0 }} checked by AI,
+            <b>{{ s.matches or 0 }} matches</b> ({{ s.seconds or 0 }}s)
+            {% if s.errors %}<span class="bad"> · {{ s.errors|join('; ') }}</span>{% endif %}</div>
+        {% endfor %}{% if run.error %}<span class="bad">{{ run.error[:300] }}</span>{% endif %}</td></tr>
+      {% endfor %}
+    </table>
+  </section>
+</main>
+</body>
+</html>
