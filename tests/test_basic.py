@@ -88,3 +88,15 @@ def test_static_site(tmp_path, monkeypatch):
     assert "Bike Watch" in html and 'href="checked.html"' in html and "reference/bike-1.jpg" in html
     assert (tmp_path / "site" / "reference" / "bike-1.jpg").exists()
     assert (tmp_path / "site" / "all.html").exists()
+
+def test_prefilter_round2():
+    keep = lambda title, loc=None: filters.prefilter({"title": title, "location": loc})[0]
+    for bad in ["Star Trek Deep Space Nine Model Ship", "Trek Pilot 2.1", "Trek OCLV 5200", "Trek 200 (7 to 11 yr old)",
+                "Trek Lexa Road Bicycle", "Trek Mountainbike Frame M", "Trek Tag A Long Bike 20 Inch", "Trek 1.2",
+                "Trek 2100 Composite Road Bicycle", "Trek MT 60", "Trek Navigator 200 Comfort Hybrid", "Trek 620 Bike"]:
+        assert not keep(bad), bad
+    assert not keep("Trek Hybrid Bicycle", "Mebane, NC")
+    assert not keep("Trek Bicycle", "NC")
+    assert keep("Trek Hybrid Bicycle", "Cranston, RI")
+    assert keep("Trek FX 2 Disc", "Cambridge area")
+    assert keep("2012 Trek hybrid", "Attleboro, MA")

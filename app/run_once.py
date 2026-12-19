@@ -71,8 +71,16 @@ def build_site():
     (SITE_DIR / ".nojekyll").write_text("")
 
 
+def purge_keyword_only():
+    """Listings flagged before the API key existed get re-checked (filters + Claude) on this scan."""
+    if config.ANTHROPIC_API_KEY:
+        with db._lock, db.conn() as c:
+            c.execute("DELETE FROM listings WHERE reason LIKE 'No ANTHROPIC_API_KEY%'")
+
+
 def main():
     db.init()
+    purge_keyword_only()
     apply_dismissed()
     if "--site-only" not in sys.argv:
         pipeline.run_scan()
